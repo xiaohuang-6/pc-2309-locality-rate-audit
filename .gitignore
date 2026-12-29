@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+*.pyo
+*.o
+cpp/tz_verify
+*.pdf
+*.tex

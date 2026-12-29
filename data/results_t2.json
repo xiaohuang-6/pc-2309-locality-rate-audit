@@ -1,0 +1,120 @@
+{
+  "analytic_lemmas": {
+    "bulk_midpoint_lead_term": "m**3/(24*t)",
+    "caseA_M_crit": "2/log(2)",
+    "caseA_sup_M_2pow": 1.5011533181238854,
+    "caseA_sup_lt_2": true,
+    "caseB_F_integral": "pi**2/6",
+    "ideal_exc_cube_exact": "sqrt(3)*pi**2*c_sym",
+    "max_cos_sin2": "2*sqrt(3)/9",
+    "max_v_Y2": "sqrt(3)*pi**2/3",
+    "polar_midpoint_exact_err": "m**2*(-1 + log(4))/4",
+    "ratio_split_to_ideal_exc_cubed": "8/3"
+  },
+  "exponent_budget": {
+    "eps_sec4_L_exp": "1/9",
+    "eps_sec6_L_exp": "1/6",
+    "gamma_strip_opt": "3/5",
+    "improvement_over_prior_9239_exp": "1/24",
+    "margin_below_two_thirds_exp": "1/12",
+    "new_global_N_exp": "7/12",
+    "new_global_N_f64": 0.5833333333333334,
+    "new_global_log_power": 2,
+    "prior_9239_bottleneck_N_exp": "5/8",
+    "prior_9239_bottleneck_N_f64": 0.625,
+    "r0_L_exp": "2/5",
+    "target_locality_N_exp": "2/3",
+    "tau_9239_opt": "1/5",
+    "terms": [
+      {
+        "name": "repair_jump_excess",
+        "new_N_exp": "1/2",
+        "new_N_exp_f64": 0.5,
+        "new_log_power": 1,
+        "prior_9239_N_exp": "3/5",
+        "prior_9239_N_exp_f64": 0.6
+      },
+      {
+        "name": "repair_polar_stretch",
+        "new_N_exp": "1/2",
+        "new_N_exp_f64": 0.5,
+        "new_log_power": 0,
+        "prior_9239_N_exp": "37/60",
+        "prior_9239_N_exp_f64": 0.6166666666666667
+      },
+      {
+        "name": "repair_polar_2to1_peels",
+        "new_N_exp": "9/20",
+        "new_N_exp_f64": 0.45,
+        "new_log_power": 0,
+        "prior_9239_N_exp": "3/5",
+        "prior_9239_N_exp_f64": 0.6
+      },
+      {
+        "name": "repair_last_dec_superadd",
+        "new_N_exp": "1/3",
+        "new_N_exp_f64": 0.3333333333333333,
+        "new_log_power": 0,
+        "prior_9239_N_exp": "37/60",
+        "prior_9239_N_exp_f64": 0.6166666666666667
+      },
+      {
+        "name": "sec4_close_bulk_jumps",
+        "new_N_exp": "5/9",
+        "new_N_exp_f64": 0.5555555555555556,
+        "new_log_power": 1,
+        "prior_9239_N_exp": "2/3",
+        "prior_9239_N_exp_f64": 0.6666666666666666
+      },
+      {
+        "name": "sec5_zonal_angle_average",
+        "new_N_exp": "1/2",
+        "new_N_exp_f64": 0.5,
+        "new_log_power": 1,
+        "prior_9239_N_exp": "1/2",
+        "prior_9239_N_exp_f64": 0.5
+      },
+      {
+        "name": "sec6_polar_angular_sum",
+        "new_N_exp": "7/12",
+        "new_N_exp_f64": 0.5833333333333334,
+        "new_log_power": 0,
+        "prior_9239_N_exp": "5/8",
+        "prior_9239_N_exp_f64": 0.625
+      },
+      {
+        "name": "sec6_bulk_cross_seam_plus_tail",
+        "new_N_exp": "7/12",
+        "new_N_exp_f64": 0.5833333333333334,
+        "new_log_power": 2,
+        "prior_9239_N_exp": "2/3",
+        "prior_9239_N_exp_f64": 0.6666666666666666
+      },
+      {
+        "name": "sec6_within_run_drift",
+        "new_N_exp": "1/2",
+        "new_N_exp_f64": 0.5,
+        "new_log_power": 0,
+        "prior_9239_N_exp": "1/2",
+        "prior_9239_N_exp_f64": 0.5
+      },
+      {
+        "name": "sec7_aspect_ratio_error",
+        "new_N_exp": "7/12",
+        "new_N_exp_f64": 0.5833333333333334,
+        "new_log_power": 0,
+        "prior_9239_N_exp": "7/12",
+        "prior_9239_N_exp_f64": 0.5833333333333334
+      },
+      {
+        "name": "sec7_cubic_stretch_remainder",
+        "new_N_exp": "1/2",
+        "new_N_exp_f64": 0.5,
+        "new_log_power": 0,
+        "prior_9239_N_exp": "1/2",
+        "prior_9239_N_exp_f64": 0.5
+      }
+    ]
+  },
+  "theorem": "T2_quantitative_locality_rate_N_7_12_log2"
+}
