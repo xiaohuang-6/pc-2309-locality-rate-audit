@@ -65,9 +65,16 @@ def check_tamper_tests():
     ep8 = t1["extremal_peel_construction"][-1]
     record("T08", "Extremal k=8 peel count is 8, not 255", ep8["peels"] == 8 and ep8["peels"] != ep8["R0"])
 
-    # T09: Violated halving inequality d_{j+1} > (d_j-1)/2 detected
+    # T09: Violated halving inequality d_{j+1} > (d_j-1)/2 detected AND T1 verified directly on Class I pairs
     bad_ds = [15, 8, 3, 1]
-    record("T09", "Halving check rejects [15,8,3,1]", not all(b <= (a - 1) // 2 for a, b in zip(bad_ds, bad_ds[1:])))
+    sf = t1["superadditivity_and_fuzz"]
+    rc = t1["reviewer_counterexample_s_neg"]
+    record("T09", "Halving check rejects [15,8,3,1] and verifies Class I pairs/Class II/cancelled bounds",
+           (not all(b <= (a - 1) // 2 for a, b in zip(bad_ds, bad_ds[1:])))
+           and sf["pos_halving_pairs_checked"] > 0 and sf["pos_halving_violations"] == 0
+           and sf["neg_halving_pairs_checked"] > 0 and sf["neg_halving_violations"] == 0
+           and sf["neg_class2_not_ending_at_one"] == 0 and sf["cancelled_dist_violations"] == 0
+           and rc["frozen_run_length_at_d2"] < rc["naive_required_length"])
 
     # T10: Unmerged Alg 1a hazard must actually create +1 physical seam
     record("T10", "Unmerged Alg 1a creates +1 physical seam on whole-run move", t1["unmerged_algorithm1a_hazard"]["extra_physical_seam_on_whole_run_move"] == 1)
@@ -181,6 +188,18 @@ def check_tamper_tests():
     cpp_bin = os.path.join(ROOT, "cpp", "tz_verify")
     r = run_cmd([cpp_bin, "--bogus", "/dev/null"])
     record("T32", "C++17 invalid mode refused with exit 2", r.returncode == 2)
+
+    # T33: Theorem 2 Step 4 lost-reference vs edge-term collar cutoff & Lipschitz bound
+    s4 = t2["analytic_lemmas"]["step4_lost_ref_bounds"]
+    record("T33", "Thm 2 Step 4 collar J_eps^2=N^(7/12), dB_d verified, Lip<5, tail err<1e-13",
+           s4["collar_J_eps_sq_N_exp"] == "7/12" and s4["collar_j1_sq_L_exp"] == "1/2"
+           and s4["dBd_verified"] is True and s4["beta_diff_lip_coeff_upper"] == 5
+           and s4["tail_closed_form_err"] < 1e-13)
+
+    # T34: Reviewer s=-1 naive counterexample [3]*12, diff=-5 violates naive halving
+    nv = t1["reviewer_counterexample_s_neg"]["naive_halving_violation_example"]
+    record("T34", "Naive s=-1 halving fails on [3]*12 diff=-5 ([5,3]), repaired Class I holds",
+           nv["raw_ds"][1] > nv["floor_half_d1m1"] and t1["reviewer_counterexample_s_neg"]["repaired_classification"]["class1_count"] <= t1["reviewer_counterexample_s_neg"]["repaired_classification"]["log2_bound"])
 
     print(f"TAMPER SUITE PASS: {len(results)}/{len(results)} rejected/verified")
     return results

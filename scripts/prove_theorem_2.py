@@ -181,6 +181,46 @@ def verify_analytic_lemmas():
     target_cube = sp.simplify(3 * c_sym * sp.pi**2 / sp.sqrt(3))
     assert sp.simplify(exc_cube - target_cube) == 0
 
+    # 8. Step 4 lost-reference vs edge-term quantitative bounds (summable over d <= D):
+    R = sp.Rational
+    ae_s6 = R(1, 6)
+    alpha_eps = sp.Symbol("alpha_eps", positive=True)
+    collar_j1 = R(3, 2) * alpha_eps
+    collar_j2 = R(1, 2) * (1 + alpha_eps)
+    assert sp.simplify(collar_j2 - collar_j1) == R(1, 2) - alpha_eps
+    assert collar_j2.subs(alpha_eps, ae_s6) == R(7, 12)
+    assert 2 * collar_j2.subs(alpha_eps, ae_s6) == R(7, 6)  # J_eps^2 = O(L^(7/6)) = O(N^(7/12))
+    assert 2 * collar_j1.subs(alpha_eps, ae_s6) == R(1, 2)  # eps^(-3) = O(L^(1/2)) << L^(7/6)
+
+    # Exact closed-form summable geometric series sum_{d>=1} d^k * r^d for k=0,1,2
+    r = sp.Symbol("r", positive=True)
+    d0 = r / (1 - r)
+    d1 = sp.simplify(r * sp.diff(d0, r))
+    d2 = sp.simplify(r * sp.diff(d1, r))
+    assert sp.simplify(d1 - r / (1 - r) ** 2) == 0
+    assert sp.simplify(d2 - r * (1 + r) / (1 - r) ** 3) == 0
+    # Verify derivative of B_d(beta) = log(1 - sg * exp(-2*pi*d*beta)), sg = (-1)^d in {-1,+1}
+    b_sym, d_sym = sp.symbols("b_sym d_sym", positive=True)
+    sg = sp.Symbol("sg", real=True)
+    Bd = sp.log(1 - sg * sp.exp(-2 * sp.pi * d_sym * b_sym))
+    dBd = sp.simplify(sp.diff(Bd, b_sym))
+    assert sp.simplify(dBd - sg * 2 * sp.pi * d_sym * sp.exp(-2 * sp.pi * d_sym * b_sym) / (1 - sg * sp.exp(-2 * sp.pi * d_sym * b_sym))) == 0
+    # Check |(1+u)^2*(1+e) - 1| = |2u + u^2 + e(1+u)^2| <= (2 + 1/2 + 9/4)*eps = (19/4)*eps < 5*eps for |u|,|e| <= eps <= 1/2
+    beta_rel_max = (1 + R(1, 2)) ** 2 * (1 + R(1, 2)) - 1
+    assert beta_rel_max <= 5 * R(1, 2)
+    beta_lip_coeff = 2 + R(1, 2) + R(9, 4)
+    assert beta_lip_coeff == R(19, 4) and beta_lip_coeff < 5
+    # Verify exact closed-form tail identity for sum_{j>=0} (D+1+j)^2 r^(D+1+j)
+    D_t = 10
+    r_t = 0.3
+    exact_tail = sum(((D_t + 1 + j) ** 2) * (r_t ** (D_t + 1 + j)) for j in range(100))
+    closed_tail = (r_t ** (D_t + 1)) * (
+        (D_t + 1) ** 2 / (1 - r_t)
+        + 2 * (D_t + 1) * r_t / ((1 - r_t) ** 2)
+        + r_t * (1 + r_t) / ((1 - r_t) ** 3)
+    )
+    assert abs(exact_tail - closed_tail) < 1e-14
+
     return {
         "polar_midpoint_exact_err": str(mp_err),
         "bulk_midpoint_lead_term": str(f_int_series),
@@ -192,6 +232,19 @@ def verify_analytic_lemmas():
         "max_v_Y2": str(vY2_max),
         "ideal_exc_cube_exact": str(exc_cube),
         "ratio_split_to_ideal_exc_cubed": "8/3",
+        "step4_lost_ref_bounds": {
+            "collar_J_eps_L_exp": str(collar_j2.subs(alpha_eps, ae_s6)),
+            "collar_J_eps_sq_L_exp": str(2 * collar_j2.subs(alpha_eps, ae_s6)),
+            "collar_J_eps_sq_N_exp": str(collar_j2.subs(alpha_eps, ae_s6)),
+            "collar_j1_sq_L_exp": str(2 * collar_j1.subs(alpha_eps, ae_s6)),
+            "sum_d0_closed": str(d0),
+            "sum_d1_closed": str(d1),
+            "sum_d2_closed": str(d2),
+            "beta_diff_lip_coeff_exact": str(beta_lip_coeff),
+            "beta_diff_lip_coeff_upper": 5,
+            "tail_closed_form_err": abs(exact_tail - closed_tail),
+            "dBd_verified": True,
+        },
     }
 
 

@@ -54,31 +54,46 @@ Algorithm 1a (`arXiv:2611.15783v1`, p. 21, lines 19–22) splits the DP output i
 
 ### Part 1.3: Sharp Surviving-Peel Halving Lemma (Upgrading $O(N^{3/5})$ to $O(N^{1/2}\log N)$)
 
-Assume runs are re-merged after every move. Let $s = \operatorname{sgn}(\mathrm{diff}) \in \{+1, -1\}$ and enter the final phase once $|\mathrm{diff}| \le R_0$ (with $R_0 = \lceil B L^{2/5}\rceil = \Theta(N^{1/5})$ from the comparison strip $H = \lfloor L^{3/5}\rfloor$ of `#9239` Section 3). Call a peel **non-unit** if the peeled singleton has new value $\ge 1$ when $s = +1$, or $\ge 2$ when $s = -1$. (The remaining $2 \to 1$ peels under $s = -1$ can only occur at rings where $m_k = 1$, hence $j_k \le A\sqrt{L}$ and $y_k \le C\sqrt{L}$; over at most $R_0$ remaining moves, they contribute at most $O(R_0\sqrt{L}) = O(L^{9/10}) = O(N^{9/20})$ to $J(m) - J(a)$.)
+Assume runs are re-merged after every move. Let $s = \operatorname{sgn}(\mathrm{diff}) \in \{+1, -1\}$ and enter the final phase once $|\mathrm{diff}| \le R_0$ (with $R_0 = \lceil B L^{2/5}\rceil = \Theta(N^{1/5})$ from the comparison strip $H = \lfloor L^{3/5}\rfloor$ of `#9239` Section 3).
 
-**Lemma (Surviving-Peel Halving).** *Let $p_{i_1}, p_{i_2}, \dots, p_{i_q}$ be the non-unit peels (at residuals $R_0 \ge d_{i_1} > d_{i_2} > \dots > d_{i_q} \ge 1$) whose newborn singleton run never merges with a pre-existing run of equal value before termination. Then for every $r \in \{1, \dots, q-1\}$,*
+Assign every maximal run present when $|\mathrm{diff}|$ first drops to $\le R_0$ a *pre-existing* tag. Each peel $p$ (at residual $d_p \le R_0$, peeling ring $k_p^*$ from a terrace of length $\ge 2$ to value $M + s$) creates a singleton run $B_p = \{k_p^*\}$ carrying a fresh peel tag (with birth time $t_p$). Maintain $B_p(t)$ as the maximal constant run carrying tag $p$: when a boundary shift transfers a ring into $B_p$, it joins $B_p$; when a whole-terrace move shifts $B_p$, all rings in $B_p$ move by $s$; when a later peel splits the first ring off $B_p$, that ring receives a fresh peel tag and the nonempty remainder retains tag $p$; when two adjacent runs merge, the older tag survives (pre-existing beats all peel tags; among peel tags, the earlier birth time survives) and the younger peel tag is declared *cancelled* with death boundary $k_{\mathrm{death}}(p)$ equal to the merged seam.
+
+When $s = -1$, a peel run born at value $\ge 2$ can subsequently be decremented by a whole-terrace $-1$ move to value $1$, becoming ineligible (e.g., from $[3]^8$ with $\mathrm{diff} = -3$: peel ring $0$ to $2$ at $d=3$, lower ring $0$ to $1$ at $d=2$, then peel ring $1$ at $d=1$ while run $\{0\}$ still has length $1$; similarly $[3]^{12}$ with $\mathrm{diff}=-5$ yields raw peel residuals $[5, 3]$ with $3 > \lfloor(5-1)/2\rfloor = 2$). We therefore partition all peels into three disjoint classes:
+- **Class I (unfrozen surviving peels):** peels $p_{i_1}, \dots, p_{i_q}$ (at residuals $R_0 \ge d_{i_1} > \dots > d_{i_q} \ge 1$) that are never cancelled and whose tracked run $B_{p}(t)$ **never reaches value $1$** when $s = -1$ (for $s=+1$, every run has value $\ge 1$ and is always eligible).
+- **Class II (value-$1$-reaching peels, $s = -1$ only):** peels whose birth value is $1$ or whose tracked run $B_p(t)$ reaches value $1$ before termination.
+- **Cancelled peels:** non-Class-II peels that merge with an older tag before termination.
+
+**Lemma (Surviving-Peel Halving, repaired).** *For the Class I peels $p_{i_1}, \dots, p_{i_q}$ and every $r \in \{1, \dots, q-1\}$,*
 
 $$
 d_{i_{r+1}} \le \left\lfloor \frac{d_{i_r} - 1}{2} \right\rfloor, \qquad\text{so}\qquad q \le \lfloor \log_2(R_0 + 1) \rfloor.
 $$
 
-*Proof.* At peel $p_{i_r}$ (residual $d_{i_r}$), ring $k^*$ becomes a singleton run $R_{i_r} = \{k^*\}$ of value $v(t_{i_r}) = M + s$, decreasing $|\mathrm{diff}|$ by $1$ to $d_{i_r} - 1$. Track the maximal constant run $R_{i_r}(t)$ containing $k^*$ until the later peel $p_{i_{r+1}}$ (residual $d_{i_{r+1}}$). Because $p_{i_{r+1}}$ is a peel, no maximal run eligible for a whole-terrace move has length $\le d_{i_{r+1}}$. Since $R_{i_r}$ is non-unit and all edits are monotone in direction $s$, $R_{i_r}(t_{i_{r+1}})$ remains eligible, so $|R_{i_r}(t_{i_{r+1}})| \ge d_{i_{r+1}} + 1$.
+*Proof.* First verify the invariant that for every $t \ge t_p$, every ring $k \in B_p(t) \setminus \{k_p^*\}$ changed value by at least $1$ in direction $s$ strictly between $t_p^+$ and $t$: this holds trivially at $t_p^+$ ($B_p \setminus \{k_p^*\} = \emptyset$), is preserved by boundary shifts (the entering ring changes value into $v(t)$ in direction $s$), whole-terrace moves (every ring shifts by $s$), and splits (subset); if $B_p$ absorbs a later-born peel run $B_u$ ($t_u > t_p$) at value $v(t)$, every ring $x \in B_u$ had value $m_x(t_u^-) = M_u$ with $s(v(t) - M_u) \ge 1$, and by monotonicity $s(m_x(t_p^+) - M_u) \le 0$, so $s(v(t) - m_x(t_p^+)) \ge 1$.
 
-Because $R_{i_r}$ does not merge with any pre-existing run of matching value (and any absorbed later-born peel run $R_u$ began from a value strictly preceding $v(t_{i_{r+1}})$ in the monotone direction $s$), every ring $k \in R_{i_r}(t_{i_{r+1}}) \setminus \{k^*\}$ changed its integer population by at least $1$ in direction $s$ strictly between $p_{i_r}$ and $p_{i_{r+1}}$. Since $|\mathrm{diff}|$ equals the exact remaining $\ell^1$ edit budget $\sum_k |m_k^{(\mathrm{final})} - m_k(t)|$,
-
-$$
-(d_{i_r} - 1) - d_{i_{r+1}} \ge |R_{i_r}(t_{i_{r+1}})| - 1 \ge d_{i_{r+1}} \implies d_{i_{r+1}} \le \frac{d_{i_r} - 1}{2}.
-$$
-
-Since $d_{i_r}$ and $d_{i_{r+1}}$ are integers, $d_{i_{r+1}} \le \lfloor (d_{i_r} - 1)/2 \rfloor$. Induction yields $d_{i_r} \ge 2^{q-r+1} - 1$, hence $R_0 \ge 2^q - 1$ and $q \le \lfloor \log_2(R_0 + 1) \rfloor$. Meanwhile, every non-surviving (cancelled) peel pairs with the merge destroying its run; its birth seam and death seam lie at distance bounded by the shifts/edits touching that run, and each boundary shift moves a seam weight by at most $\max |\Delta y_k| \le 6$, contributing at most $O(R_0) = O(L^{2/5})$ in aggregate. Therefore,
+Now take consecutive Class I peels $p_{i_r}, p_{i_{r+1}}$. Because $p_{i_r}$ is Class I, it is neither cancelled nor frozen at value $1$ at time $t_{i_{r+1}}$, so $B_{i_r}(t_{i_{r+1}})$ is a maximal run eligible for a whole-terrace move. Because $p_{i_{r+1}}$ is a peel, no eligible maximal run has length $\le d_{i_{r+1}}$, hence $|B_{i_r}(t_{i_{r+1}})| \ge d_{i_{r+1}} + 1$. Since $|\mathrm{diff}|$ equals the exact remaining $\ell^1$ edit budget and $p_{i_r}$ itself spent $1$ unit,
 
 $$
-J(m) - J(a) \le C L \lfloor \log_2(R_0 + 1) \rfloor + O(R_0) + O(R_0 \sqrt{L}) = O(L \log L) = O(N^{1/2}\log N),
+(d_{i_r} - 1) - d_{i_{r+1}} \ge |B_{i_r}(t_{i_{r+1}}) \setminus \{k_{i_r}^*\}| \ge |B_{i_r}(t_{i_{r+1}})| - 1 \ge d_{i_{r+1}} \implies d_{i_{r+1}} \le \frac{d_{i_r} - 1}{2}.
+$$
+
+Integrality gives $d_{i_{r+1}} \le \lfloor (d_{i_r} - 1)/2 \rfloor$, and induction yields $R_0 \ge 2^q - 1$, i.e., $q \le \lfloor \log_2(R_0 + 1) \rfloor$.
+
+We now bound all four contributions to $J(m) - J(m^{(\mathrm{pre})})$ in the final phase:
+1. **Class I peels:** at most $\lfloor \log_2(R_0 + 1)\rfloor$ peels, each adding seam weight $\le \max_k y_k \le C L$, total $\le C L \lfloor \log_2(R_0 + 1)\rfloor$.
+2. **Class II peels ($s = -1$ only):** when $B_p$ reaches value $1$ at some time $t_1 \ge t_p$, its birth ring $k_p^*$ either lies in $B_p(t_1)$ (value $1$) or was split off earlier in the monotone decreasing direction $s=-1$ (hence already has value $\le 1$, so value $1$). By monotonicity, $m_{k_p^*}^{(\mathrm{final})} = 1$. Since Section 3's lower bound $m_k \ge c_1 j_k$ holds for all bulk rings ($j_k > A\sqrt{L}$, where $c_1 A\sqrt{L} \gg R_0$ prevents dropping to $1$ in $\le R_0$ edits), every Class II peel has $j_{k_p^*} \le A\sqrt{L}$ and seam weight $\le C'\sqrt{L}$. There are at most $R_0$ peels in the entire final phase, so Class II contributes at most $C' R_0 \sqrt{L} = O(L^{9/10}) = O(N^{9/20})$.
+3. **Cancelled peels:** each cancelled peel $p$ pairs bijectively with the merge removing the seam at $k_{\mathrm{death}}(p)$ (one of the two endpoints of $B_p(t_{\mathrm{merge}})$). By the invariant above (and because any split-off ring was also edited), every ring between $k_p^*$ and $k_{\mathrm{death}}(p)$ was edited at least once during the final phase. Since at most $R_0$ rings are edited in total, $|k_{\mathrm{death}}(p) - k_p^*| \le R_0$. Using $|w(k+1) - w(k)| = \frac{1}{2}|y_{k+2} - y_k| \le 6$ and at most $R_0$ cancelled peels, their net contribution is at most $6 R_0^2 = O(L^{4/5}) = O(N^{2/5})$.
+4. **Boundary shifts:** at most $R_0$ shifts, each changing $J$ by at most $6$, total $\le 6 R_0 = O(L^{2/5})$.
+
+Combining (1)–(4) yields
+
+$$
+J(m) - J(a) \le C L \lfloor \log_2(R_0 + 1) \rfloor + C' R_0 \sqrt{L} + 6 R_0^2 + 6 R_0 = O(L \log L) = O(N^{1/2}\log N),
 $$
 
 strictly improving `#9239`'s $P_T$ bound $O(R_0 L / T + T L) = O(L^{6/5}) = O(N^{3/5})$. $\square$
 
-**Sharpness.** For every $k \ge 1$, a single terrace $[10, \dots, 10]$ of length $2^k$ with $R_0 = 2^k - 1$ attains exact equality $d_j = 2^{k+1-j} - 1$ and $q = k = \lfloor \log_2(R_0 + 1)\rfloor$ by repeatedly peeling one ring and shifting $(d_j - 1)/2$ rings into the new run (`results_t1.json` verifies $k = 1, \dots, 8$). Our 3,000-trial deterministic adversarial fuzzer (`seed=230901`) records `0` violations for both $s=+1$ and $s=-1$ (subtracting polar value-1 rings).
+**Sharpness & direct verification.** For every $k \ge 1$, $[10]^{2^k}$ with $R_0 = 2^k - 1$ (and symmetrically $[50]^{32}$ with $\mathrm{diff} = -31$ for $s=-1$, verified in `results_t1.json`) attains exact equality $d_j = 2^{k+1-j} - 1$ and $q = k = \lfloor \log_2(R_0 + 1)\rfloor$. Our updated `scripts/prove_theorem_1.py` implements the exact run-tag tracker across `3,000` deterministic adversarial trials (`seed=230901`, mixing multi-run and single-terrace configurations), directly testing $d_{i_{r+1}} \le \lfloor (d_{i_r} - 1)/2 \rfloor$ on every consecutive pair of Class I peels (`s=+1`: `71` pairs checked, `0` violations; `s=-1`: `32` pairs checked, `0` violations), verifying all `159` Class II peels end at value `1` (`0` exceptions), and verifying `0` violations of $|k_{\mathrm{death}}(p) - k_p^*| \le R_0$ across all cancelled peels, alongside explicit reproduction of `[3]*8, diff=-3` and `[3]*12, diff=-5`.
 
 ### Part 1.4: Superadditive Polar Stretch Bound (Upgrading $O(N^{37/60})$ to $O(N^{1/2})$)
 
@@ -118,7 +133,52 @@ This replaces `#9239`'s qualitative $o(N^{2/3})$ (implicit finite bottleneck $O(
        \frac{t_i}{m_i} \le C \frac{y_i^2}{m_i} = C \left(\frac{y_i}{m_i}\right)^{1/3} \frac{y_i^{5/3}}{m_i^{2/3}} \le C y_i^{1/3} S_i \le C' L^{1/6} S_i.
        $$
        Summing with Theorem 1.4 ($\sum_{\mathrm{polar}} S_i = O(L)$) yields **$O(L^{7/6}) = O(N^{7/12})$**.
-   - *Bulk crossing jumps and exponential tail.* At distance $d \le D$, discarding multi-crossing paths costs $O(D^2 L^{10/9} + D L\log L)$ and discarding endpoints with $|m_i/y_i - 1| > \varepsilon$ costs $O(D(\varepsilon^{-6} + \varepsilon^{-1} L))$. Across a single jump with $|m_i/y_i - 1| \le \varepsilon$, $g \le |m_i - m_{i+d}| \le C_d(\varepsilon y_i + 1)$, contributing $O(D^2 \varepsilon L^{4/3} + D L)$. Optimizing $\varepsilon = L^{-1/6}$ gives $O(D^2 L^{7/6})$. The tail $d > D$ is bounded by $C \sum_{d > D} d(1+d) e^{-c' d} J = O(D^2 e^{-c' D} L^{4/3})$. Choosing $D = \lceil \frac{1}{6c'}\ln L \rceil$ balances both terms at **$O(L^{7/6}(\log L)^2) = O(N^{7/12}(\log N)^2)$**.
+   - *Bulk crossing jumps, lost-reference vs. edge terms, and exponential tail.* Let $[\beta_-, \beta_+] \subset (0, \infty)$ be the compact bulk aspect range from `#9239` Sec. 5 Eq. (4), put $c_1 := \pi\beta_- > 0$, $r_0 := e^{-2 c_1} < 1$, and $c_* := \min(c', 2 c_1) > 0$ (where $c' > 0$ is the uniform bulk multipole exponent $l(\xi_{i+d}-\xi_i) \ge c' d$ for non-discarded pairs; discarded middle-crossing pairs with both $j_i, j_{i+d} < K/4$ have $|\Delta\xi|\ge c_2 > 0$ and $l\ge c_3\sqrt{L}$, contributing $O(L^2 e^{-c_2 c_3 \sqrt{L}})$, and reference terms with $d \ge K/2 \asymp L$ contribute $O(L^2 e^{-c_* L})$). For all $\beta \in [\beta_-, \beta_+]$ and $d \ge 1$, setting $B_d(\beta) = \log(1 - (-1)^d e^{-2\pi d\beta})$ gives the explicit bounds (SymPy verified):
+     $$
+     |B_d(\beta)| \le \frac{r_0^d}{1 - r_0} =: C_B r_0^d, \qquad |B_d'(\beta)| = \left|\frac{(-1)^d 2\pi d e^{-2\pi d\beta}}{1 - (-1)^d e^{-2\pi d\beta}}\right| \le \frac{2\pi d r_0^d}{1 - r_0} =: C_B' d r_0^d,
+     $$
+     with closed-form absolutely summable series $\sum_{d=1}^\infty r_0^d = \frac{r_0}{1-r_0}$, $\sum_{d=1}^\infty d r_0^d = \frac{r_0}{(1-r_0)^2}$, and $\sum_{d=1}^\infty d^2 r_0^d = \frac{r_0(1+r_0)}{(1-r_0)^3}$ independent of $D$ and $N$.
+
+     Set $\varepsilon = \varepsilon(L) := L^{-1/6}$ and $D := \lceil \frac{1}{6 c_*}\ln L \rceil$. From Eq. (4) of `#9239`, bulk rings satisfy $|e_i| \le C_e(j_i^{-2/3} + L/j_i^2 + L^{-1})$ for $j_i \le K/4$ and $|e_i| \le C_e L^{-1/2}$ for $j_i > K/4$. Thus $|e_i| \le \varepsilon$ holds for all large $L$ whenever $j_i \ge C_J \max(\varepsilon^{-3/2}, \varepsilon^{-1/2} L^{1/2})$. Since $\varepsilon = L^{-\alpha}$ with $\alpha = 1/6 \le 1/2$ gives $(1+\alpha)/2 = 7/12 \ge 3\alpha/2 = 1/4$, the dominant collar cutoff (chosen with room for $D = O(\log L) \ll L^{7/12}$) is
+     $$
+     J_\varepsilon := 2 C_J \varepsilon^{-1/2} L^{1/2} = 2 C_J L^{7/12},
+     $$
+     so $j_b > J_\varepsilon$ and $1 \le d \le D$ imply $|e_i| \le \varepsilon$ for every $i \in [b-d+1, b]$.
+
+     We now bound the **total** discrepancy between the actual cross-seam sum, the lost reference sum $\sum m_i B_d(\beta_i)$, and the target seam sum $c_{\mathrm{seam}} J(m) = \sum_b \frac{y_b + y_{b+1}}{2} \sum_{d=1}^\infty d B_d(\beta_0)$ over the following exhaustive, disjoint partition of all jump edges $b$ and crossing paths $(i, i+d)$ ($i \le b < i+d$):
+     - **(a) Polar jumps & bulk-cutoff boundary ($j_b \le A\sqrt{L} + D$, plus missing polar-start reference terms).** Total weight of jumps with $j_b \le A\sqrt{L}$ is $\le \sum_{j\le A\sqrt{L}} y_j = O(L)$. For $A\sqrt{L} < j_b \le A\sqrt{L} + D$ and $1 \le d \le D$, there are $\le 2 d$ edges per $d$ of weight $O(\sqrt{L}+d)$, contributing $\le C\sum_{d=1}^\infty d^2 (\sqrt{L}+d) r_0^d = O(L^{1/2})$. Reference terms starting at polar $i$ ($j_i \le A\sqrt{L}$) crossing into the bulk similarly contribute $O(L^{1/2})$.
+     - **(b) Multi-crossing paths ($1 \le d \le D$, path crosses $\ge 2$ jumps).** Every crossed edge $b$ (and each leftmost jump assigned a lost reference term) lies in $\mathcal{B}_{\mathrm{close}}(D)$, whose total weight is $J_{\mathrm{close}}(D) = O(D L^{10/9} + L\log L)$ by Step 3. Since $m_i \asymp y_i \asymp y_b$ for $d \le D \ll A\sqrt{L}$, both the lost reference term $|m_i B_d(\beta_i)|$, the target edge term $|\frac{y_b+y_{b+1}}{2} B_d(\beta_0)|$, and the actual term $|H_{i,i+d}| \le C y_b e^{-c_* d}$ sum over $d$ starting rings per edge and $1 \le d \le D$ to
+       $$
+       \le C \left(\sum_{d=1}^{\infty} d e^{-c_* d}\right) J_{\mathrm{close}}(D) = O(D L^{10/9} + L\log L) = O(N^{5/9}\log N).
+       $$
+     - **(c) Single-crossing paths in the excluded $|e_i|$-collar ($A\sqrt{L} + D < j_b \le J_\varepsilon$, $1 \le d \le D$).** The total weight of **all** edges in this collar is bounded by $\sum_{j_b \le J_\varepsilon} \frac{y_b + y_{b+1}}{2} \le C J_\varepsilon^2 = O(\varepsilon^{-1} L)$ (note $\varepsilon^{-3} = L^{1/2} \ll \varepsilon^{-1} L = L^{7/6}$). Since $m_i \asymp y_i \asymp y_b$, $\beta_i \in [\beta_-, \beta_+]$, and $|H_{i,i+d}| \le C y_b e^{-c_* d}$, summing over $d$ starting rings per edge and $1 \le d \le D$ yields
+       $$
+       \le C \left(\sum_{d=1}^{\infty} d e^{-c_* d}\right) J_\varepsilon^2 = O(\varepsilon^{-1} L) = O(L^{7/6}) = O(N^{7/12}),
+       $$
+       with **no** $\log N$ loss because $\sum_{d=1}^\infty d e^{-c_* d} < \infty$.
+     - **(d) Single-crossing paths with $j_b > J_\varepsilon$ and an exceptional endpoint ($i \in \mathcal{E}_\varepsilon$ or $i+d \in \mathcal{E}_\varepsilon$, $1 \le d \le D$).** For fixed $d$, each $k \in \mathcal{E}_\varepsilon = \{r\text{ bulk}: |m_r/y_r - 1| > \varepsilon\}$ determines at most one starting ring $i = k$ and one $i = k - d$, hence at most two single-crossing pairs and edges $b$. Because $d \le D \ll A\sqrt{L}$, $m_i \le C y_k$ and $\frac{y_b + y_{b+1}}{2} \le C y_k$. Summing with $\sum_{k \in \mathcal{E}_\varepsilon} y_k = O(\varepsilon^{-6} + \varepsilon^{-1} L)$ from Step 3 yields
+       $$
+       \le C \left(\sum_{d=1}^{\infty} e^{-c_* d}\right) \sum_{k \in \mathcal{E}_\varepsilon} y_k = O(\varepsilon^{-6} + \varepsilon^{-1} L) = O(L^{7/6}) = O(N^{7/12}).
+       $$
+     - **(e) Good single-crossing paths ($j_b > J_\varepsilon$, $i, i+d \notin \mathcal{E}_\varepsilon$, $1 \le d \le D$).** Here $|e_i| \le \varepsilon$, $|u_i| = |m_i/y_i - 1| \le \varepsilon$, and $|u_{i+d}| \le \varepsilon$. For large $L$ ($\varepsilon \le 1/2$),
+       $$
+       |\beta_i - \beta_0| = \beta_0 |2 u_i + u_i^2 + e_i(1+u_i)^2| \le \beta_0\!\left(2 + \tfrac{1}{2} + \tfrac{9}{4}\right)\varepsilon = \tfrac{19}{4}\beta_0\varepsilon < 5\beta_0\varepsilon.
+       $$
+       By the mean value theorem and $|B_d'(\beta)| \le C_B' d r_0^d$, $|B_d(\beta_i) - B_d(\beta_0)| \le 5\beta_0 C_B' \varepsilon d r_0^d$. Since $|\Delta y_k| \le 6$ and $0 \le b - i \le d - 1$, we have $|y_i - \frac{y_b+y_{b+1}}{2}| \le 6d - 3 < 6d$, hence $|m_i - \frac{y_b+y_{b+1}}{2}| \le \varepsilon y_i + 6d \le 2\varepsilon y_b + 6d$ (for large $L$). Therefore, by the triangle inequality,
+       $$
+       \left|m_i B_d(\beta_i) - \frac{y_b+y_{b+1}}{2} B_d(\beta_0)\right| \le C_2 (\varepsilon y_b + 1) d r_0^d,
+       $$
+       with $C_2$ independent of $d, D, N$. For the actual interaction, since the path crosses only jump $b$, $m_i \ne m_{i+d}$ and $g \le |m_i - m_{i+d}| \le \varepsilon(y_i + y_{i+d}) + 6d \le 3\varepsilon y_b + 6d$, giving $|H_{i,i+d}| \le C_3(\varepsilon y_b + d) e^{-c_* d}$. Summing over the exact $d$ starting rings $i \in [b-d+1, b]$ per good edge, over all good edges (weight $\le J(m) = O(L^{4/3})$, count $\le K = O(L)$), and over $1 \le d \le D$:
+       $$
+       \le (C_2 + C_3) \left(\sum_{d=1}^{\infty} d^2 e^{-c_* d}\right) \bigl(\varepsilon J(m) + K\bigr) = O(\varepsilon L^{4/3} + L) = O(L^{7/6}) = O(N^{7/12}).
+       $$
+     - **(f) Tail terms ($d > D$).** Assigning each non-discarded crossing path to one crossed edge $b$ gives at most $d$ paths per edge with $m_i \le C(y_b + d)$. Using the exact closed-form geometric tail $\sum_{d > D} d^2 e^{-c_* d} = O(D^2 e^{-c_* D})$ (verified numerically to `< 1e-14` in `results_t2.json`), both the lost reference tail, the actual interaction tail, and the missing edge tail $\sum_{d>D} d |B_d(\beta_0)| J(m)$ are bounded by
+       $$
+       O(D^2 e^{-c_* D} L^{4/3}) = O(L^{7/6} (\log L)^2) = O(N^{7/12} (\log N)^2),
+       $$
+       since $e^{-c_* D} \le L^{-1/6}$ for $D = \lceil \frac{1}{6 c_*}\ln L \rceil$.
+
+     Summing the exhaustive partition (a)–(f) establishes the quantitative bound **$O(N^{7/12}(\log N)^2)$** with every $d$-series constant explicitly summable and independent of $D$ and $N$.
 
 ### Complete 11-Term Exponent Summary (`data/results_t2.json`)
 

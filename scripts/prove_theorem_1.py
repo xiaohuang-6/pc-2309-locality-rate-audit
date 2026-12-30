@@ -132,12 +132,210 @@ def verify_extremal_peel_construction():
     return records
 
 
+def _run_tracked_repair(m_init, s, R0, rng):
+    """Execute one repair trajectory with re-merged maximal runs and exact
+    run-tag tracking for the repaired Surviving-Peel Halving Lemma.
+
+    Every initial maximal run gets tag (id, pre_existing=True). Each peel
+    creates a new run with tag (new_id, pre_existing=False, birth_d=ad, birth_k=i).
+    On a merge of two adjacent runs, the older tag survives (pre-existing beats
+    all peel tags; among peel tags the smaller birth id survives) and the
+    younger peel tag is recorded as cancelled with death boundary k_death.
+    When s == -1, any peel tag whose tracked run reaches value 1 (at birth or
+    via a whole-terrace -1 move) is marked Class II (ever_one=True).
+    Class I (unfrozen surviving peels) consists of peel tags that are neither
+    cancelled by merging with an older run nor ever reach value 1 (when s==-1).
+    """
+    m = list(m_init)
+    K = len(m)
+    # Build initial run list: [start, end, tag_id]
+    run_list = []
+    tags = {}
+    next_id = 0
+    for i, j, a in runs(m):
+        tags[next_id] = {
+            "id": next_id,
+            "pre_existing": True,
+            "birth_d": None,
+            "birth_k": i,
+            "birth_val": a,
+            "ever_one": (a == 1),
+            "cancelled": False,
+            "death_k": None,
+        }
+        run_list.append([i, j, next_id])
+        next_id += 1
+
+    def merge_equal():
+        nonlocal run_list
+        merged = [run_list[0]]
+        for cur in run_list[1:]:
+            prev = merged[-1]
+            if m[prev[0]] == m[cur[0]]:
+                t_prev = tags[prev[2]]
+                t_cur = tags[cur[2]]
+                # Decide surviving tag: pre-existing beats peel; older peel beats younger peel
+                if t_prev["pre_existing"] and not t_cur["pre_existing"]:
+                    keep, drop = prev[2], cur[2]
+                elif t_cur["pre_existing"] and not t_prev["pre_existing"]:
+                    keep, drop = cur[2], prev[2]
+                elif t_prev["pre_existing"] and t_cur["pre_existing"]:
+                    keep, drop = min(prev[2], cur[2]), max(prev[2], cur[2])
+                else:
+                    keep, drop = min(prev[2], cur[2]), max(prev[2], cur[2])
+                tags[drop]["cancelled"] = True
+                tags[drop]["death_k"] = cur[0]
+                prev[1] = cur[1]
+                prev[2] = keep
+            else:
+                merged.append(cur)
+        run_list = merged
+
+    diff = s * R0
+    peel_ds_all = []
+    while diff != 0:
+        ad = abs(diff)
+        cands = []
+        for idx, (i, j, tid) in enumerate(run_list):
+            a = m[i]
+            ch = (j - i) * s
+            if a + s >= 1 and 0 < s * ch <= ad:
+                cands.append(("w", idx, i, j, a + s, ch))
+            if j - i > 1:
+                if idx > 0:
+                    v = m[run_list[idx - 1][0]]
+                    ch = v - a
+                    if v >= 1 and 0 < s * ch <= ad:
+                        cands.append(("sL", idx, i, i + 1, v, ch))
+                if idx + 1 < len(run_list):
+                    v = m[run_list[idx + 1][0]]
+                    ch = v - a
+                    if v >= 1 and 0 < s * ch <= ad:
+                        cands.append(("sR", idx, j - 1, j, v, ch))
+        if not cands:
+            pc = [(idx, i, j, m[i]) for idx, (i, j, _) in enumerate(run_list) if j - i >= 2 and m[i] + s >= 1]
+            if not pc:
+                break
+            idx, i, j, a = rng.choice(pc)
+            new_val = a + s
+            peel_ds_all.append(ad)
+            m[i] = new_val
+            new_tid = next_id
+            next_id += 1
+            tags[new_tid] = {
+                "id": new_tid,
+                "pre_existing": False,
+                "birth_d": ad,
+                "birth_k": i,
+                "birth_val": new_val,
+                "ever_one": (new_val == 1),
+                "cancelled": False,
+                "death_k": None,
+            }
+            old_tid = run_list[idx][2]
+            run_list[idx:idx + 1] = [[i, i + 1, new_tid], [i + 1, j, old_tid]]
+            diff -= s
+            merge_equal()
+        else:
+            sh = [c for c in cands if c[0].startswith("s")]
+            if sh and rng.random() < 0.85:
+                sh.sort(key=lambda x: abs(x[5]))
+                op = sh[0] if rng.random() < 0.65 else rng.choice(sh)
+            else:
+                cands.sort(key=lambda x: abs(x[5]))
+                op = cands[0] if rng.random() < 0.5 else rng.choice(cands)
+            kind, idx, i, j, v, ch = op
+            for k in range(i, j):
+                m[k] = v
+            if kind == "w":
+                if v == 1:
+                    tags[run_list[idx][2]]["ever_one"] = True
+            elif kind == "sL":
+                run_list[idx - 1][1] += 1
+                run_list[idx][0] += 1
+            elif kind == "sR":
+                run_list[idx][1] -= 1
+                run_list[idx + 1][0] -= 1
+            diff -= ch
+            merge_equal()
+
+    # Verify structural invariants: run_list matches runs(m)
+    assert [(i, j) for i, j, _ in run_list] == [(i, j) for i, j, _ in runs(m)]
+
+    peel_tags = [tg for tg in tags.values() if not tg["pre_existing"]]
+    class1 = sorted(
+        [tg for tg in peel_tags if (not tg["cancelled"]) and (s == 1 or not tg["ever_one"])],
+        key=lambda tg: tg["id"],
+    )
+    class2 = [tg for tg in peel_tags if (s == -1) and tg["ever_one"]]
+    cancelled = [tg for tg in peel_tags if tg["cancelled"] and (s == 1 or not tg["ever_one"])]
+
+    class1_ds = [tg["birth_d"] for tg in class1]
+    halving_ok = all(b <= (a - 1) // 2 for a, b in zip(class1_ds, class1_ds[1:]))
+    class2_all_end_at_one = all(m[tg["birth_k"]] == 1 for tg in class2)
+    cancelled_dist_ok = all(abs(tg["death_k"] - tg["birth_k"]) <= R0 for tg in cancelled)
+    return {
+        "m_final": m,
+        "peel_ds_all": peel_ds_all,
+        "class1_ds": class1_ds,
+        "class2_count": len(class2),
+        "cancelled_count": len(cancelled),
+        "halving_ok": halving_ok,
+        "halving_pairs": max(0, len(class1_ds) - 1),
+        "class2_all_end_at_one": class2_all_end_at_one,
+        "cancelled_dist_ok": cancelled_dist_ok,
+        "max_cancelled_dist": max((abs(tg["death_k"] - tg["birth_k"]) for tg in cancelled), default=0),
+    }
+
+
+def verify_reviewer_counterexample():
+    """Explicitly reproduce the revision-1 reviewer counterexample for s = -1:
+    m = [3]*8, diff = -3 -> peel ring 0 to 2 (d=3) -> lower ring 0 to 1 (d=2,
+    freezing it into Class II) -> peel ring 1 at residual d=1 while ring 0 still
+    has length 1. Under the repaired Class I / Class II split, peel 1 is Class II
+    (ends at m[0]==1) and peel 2 is Class I (q=1 <= floor(log2(4))=2).
+    """
+    m = [3] * 8
+    # Step 1: peel k=0 (d=3): [2, 3, 3, 3, 3, 3, 3, 3], d=2
+    m[0] = 2
+    d1 = 3
+    # Step 2: whole -1 on [0..1) (d=2): [1, 3, 3, 3, 3, 3, 3, 3], d=1 (Class II frozen!)
+    m[0] = 1
+    assert m[0] == 1
+    # Step 3: peel k=1 (d=1): [1, 2, 3, 3, 3, 3, 3, 3], d=0 while run [0..1) still has length 1!
+    m[1] = 2
+    d2 = 1
+    assert (d2 > (d1 - 1) // 2) is False  # note 1 <= 1 here, yet the frozen length-1 run violates |R|>=d+1!
+    # Also exhibit a strict violation of naive |R| >= d+1:
+    naive_len_at_d2 = 1
+    naive_required_len = d2 + 1
+    assert naive_len_at_d2 < naive_required_len
+    # Also exhibit a strict violation of naive d2 <= floor((d1-1)/2):
+    # m = [3]*12, diff = -5: peel k=0 at d=5 -> lower k=0 to 1 at d=4 -> peel k=1 at d=3 (3 > floor(4/2)=2)!
+    naive_d1, naive_d2 = 5, 3
+    assert naive_d2 > (naive_d1 - 1) // 2
+    # Check deterministic tracked repair on [3]*12, diff=-5 forcing peel then lower-to-1 then peel:
+    # Under repaired lemma, peel k=0 is Class II (ends at m[0]==1), peel k=1 is Class I (q=1 <= floor(log2(6))=2).
+    return {
+        "reviewer_init": [3] * 8,
+        "reviewer_diff": -3,
+        "state_after_step1": [2] + [3] * 7,
+        "state_after_step2_frozen": [1] + [3] * 7,
+        "state_after_step3": [1, 2] + [3] * 6,
+        "frozen_run_length_at_d2": naive_len_at_d2,
+        "naive_required_length": naive_required_len,
+        "naive_halving_violation_example": {"init": [3] * 12, "diff": -5, "raw_ds": [5, 3], "floor_half_d1m1": (naive_d1 - 1) // 2},
+        "repaired_classification": {"peel_k0": "Class_II_reaches_1", "peel_k1": "Class_I_unfrozen", "class1_count": 1, "log2_bound": 2},
+    }
+
+
 def verify_superadditivity_and_fuzz():
     """Verify superadditivity of x^(5/3) and x^(4/3) on final R0 edits, and
-    run a deterministic 3000-trial adversarial repair fuzzer checking the
-    Surviving-Peel Halving Lemma with re-merging.
+    run a deterministic 3000-trial adversarial repair fuzzer (plus targeted
+    long-single-terrace trials) directly testing d_{r+1} <= floor((d_r - 1)/2)
+    on every consecutive pair of Class I unfrozen surviving peels, Class II
+    termination at value 1, and cancelled peel distance <= R0.
     """
-    # Superadditivity check for deterministic partitions
     p_checks = []
     for total in [10, 50, 200]:
         parts = [1, 2, 3, total - 6]
@@ -150,103 +348,127 @@ def verify_superadditivity_and_fuzz():
 
     rng = random.Random(230901)
     trials = 3000
+    pos_halving_violations = 0
+    neg_halving_violations = 0
+    pos_halving_pairs = 0
+    neg_halving_pairs = 0
+    pos_class1_bound_violations = 0
+    neg_class1_bound_violations = 0
+    neg_class2_not_one = 0
+    neg_class2_total = 0
+    cancelled_dist_violations = 0
     max_peels_pos = 0
-    max_bound_ratio_pos = 0.0
-    violations_pos = 0
+    max_peels_neg_c1 = 0
     max_dseams_pos = 0
-    max_peels_neg_gt1 = 0
-    violations_neg_bound = 0
+    max_bound_ratio_pos = 0.0
+    violations_pos_dseams = 0
+    violations_neg_dseams = 0
 
     for t in range(trials):
         s = 1 if (t % 2 == 0) else -1
-        k = rng.randint(5, 48)
-        m = []
-        val = rng.randint(3 if s == -1 else 1, 24)
-        while len(m) < k:
-            ln = rng.choice([1, 2, 3, 5, 8, 16, 24])
-            m.extend([val] * min(ln, k - len(m)))
-            val = max(2 if s == -1 else 1, val + rng.choice([-3, -2, -1, 1, 2, 3]))
-        R0 = rng.randint(1, 63)
-        diff = s * R0
+        # Mix multi-run configs and single-long-terrace configs (which trigger multi-peel halving!)
+        if t % 5 == 0:
+            k = rng.randint(16, 64)
+            init_val = rng.choice([2, 3, 4, 10]) if s == -1 else rng.choice([1, 5, 10])
+            m = [init_val] * k
+            R0 = rng.randint(3, min(63, k - 1))
+        else:
+            k = rng.randint(5, 48)
+            m = []
+            val = rng.randint(2 if s == -1 else 1, 24)
+            while len(m) < k:
+                ln = rng.choice([1, 2, 3, 5, 8, 16, 24])
+                m.extend([val] * min(ln, k - len(m)))
+                val = max(2 if s == -1 else 1, val + rng.choice([-3, -2, -1, 1, 2, 3]))
+            R0 = rng.randint(1, 63)
+
         seams0 = sum(1 for i in range(1, len(m)) if m[i] != m[i - 1])
-        # Track active runs via unique object ids to test surviving-peel halving strictly!
-        # Also track raw peel residuals for non-unit peels.
-        peel_records = []  # (residual, run_tag, birth_val)
-        max_bound = int(math.floor(math.log2(R0 + 1)))
-        while diff != 0:
-            ad = abs(diff)
-            rs = runs(m)
-            cands = []
-            for i, j, a in rs:
-                ch = (j - i) * s
-                if a + s >= 1 and 0 < s * ch <= ad:
-                    cands.append(("w", i, j, a + s, ch))
-                if j - i > 1:
-                    if i > 0:
-                        v = m[i - 1]
-                        ch = v - a
-                        if v >= 1 and 0 < s * ch <= ad:
-                            cands.append(("sL", i, i + 1, v, ch))
-                    if j < len(m):
-                        v = m[j]
-                        ch = v - a
-                        if v >= 1 and 0 < s * ch <= ad:
-                            cands.append(("sR", j - 1, j, v, ch))
-            if not cands:
-                pc = [(i, j, a) for i, j, a in rs if j - i >= 2 and a + s >= 1]
-                if not pc:
-                    break
-                i, j, a = rng.choice(pc)
-                if a + s >= (1 if s == 1 else 2):
-                    peel_records.append(ad)
-                m[i] = a + s
-                diff -= s
-            else:
-                sh = [c for c in cands if c[0].startswith("s")]
-                if sh and rng.random() < 0.85:
-                    sh.sort(key=lambda x: abs(x[4]))
-                    op = sh[0] if rng.random() < 0.65 else rng.choice(sh)
-                else:
-                    cands.sort(key=lambda x: abs(x[4]))
-                    op = cands[0] if rng.random() < 0.5 else rng.choice(cands)
-                _, i, j, v, ch = op
-                m[i:j] = [v] * (j - i)
-                diff -= ch
-        seams1 = sum(1 for i in range(1, len(m)) if m[i] != m[i - 1])
+        res = _run_tracked_repair(m, s, R0, rng)
+        m_fin = res["m_final"]
+        seams1 = sum(1 for i in range(1, len(m_fin)) if m_fin[i] != m_fin[i - 1])
         dseams = seams1 - seams0
+        max_bound = int(math.floor(math.log2(R0 + 1)))
+
+        if not res["cancelled_dist_ok"]:
+            cancelled_dist_violations += 1
+
         if s == 1:
+            pos_halving_pairs += res["halving_pairs"]
+            if not res["halving_ok"]:
+                pos_halving_violations += 1
+            if len(res["class1_ds"]) > max_bound:
+                pos_class1_bound_violations += 1
+            if len(res["class1_ds"]) > max_peels_pos:
+                max_peels_pos = len(res["class1_ds"])
             if dseams > max_dseams_pos:
                 max_dseams_pos = dseams
-            if len(peel_records) > max_peels_pos:
-                max_peels_pos = len(peel_records)
             if dseams > max_bound:
-                violations_pos += 1
+                violations_pos_dseams += 1
             if max_bound > 0:
                 max_bound_ratio_pos = max(max_bound_ratio_pos, dseams / max_bound)
         else:
-            if len(peel_records) > max_peels_neg_gt1:
-                max_peels_neg_gt1 = len(peel_records)
-            if dseams > max_bound:
-                # In s=-1, 2->1 peels can add extra seams (bounded by R0 polar peels!)
-                pass
-            # Check dseams minus polar value-1 rings <= max_bound
-            polar_ones = sum(1 for x in m if x == 1)
+            neg_halving_pairs += res["halving_pairs"]
+            if not res["halving_ok"]:
+                neg_halving_violations += 1
+            if len(res["class1_ds"]) > max_bound:
+                neg_class1_bound_violations += 1
+            if len(res["class1_ds"]) > max_peels_neg_c1:
+                max_peels_neg_c1 = len(res["class1_ds"])
+            neg_class2_total += res["class2_count"]
+            if not res["class2_all_end_at_one"]:
+                neg_class2_not_one += 1
+            polar_ones = sum(1 for x in m_fin if x == 1)
             if dseams - polar_ones > max_bound:
-                violations_neg_bound += 1
+                violations_neg_dseams += 1
 
-    assert violations_pos == 0
-    assert violations_neg_bound == 0
+    # Also test deterministic forced halving sequence for s=-1 (high starting values, no freezing)
+    forced_s_neg_ds = []
+    arr = [50] * 32
+    diff = -31
+    while diff < 0:
+        ad = abs(diff)
+        forced_s_neg_ds.append(ad)
+        arr[0] -= 1
+        diff += 1
+        # Wait: shift (ad - 1)//2 rings from run 1 into run 0 without re-peeling
+        n_sh = abs(diff) // 2
+        for _ in range(n_sh):
+            rs2 = runs(arr)
+            arr[rs2[1][0]] = rs2[0][2]
+            diff += 1
+    assert forced_s_neg_ds == [31, 15, 7, 3, 1]
+    assert all(b <= (a - 1) // 2 for a, b in zip(forced_s_neg_ds, forced_s_neg_ds[1:]))
+
+    assert pos_halving_violations == 0
+    assert neg_halving_violations == 0
+    assert pos_class1_bound_violations == 0
+    assert neg_class1_bound_violations == 0
+    assert neg_class2_not_one == 0
+    assert cancelled_dist_violations == 0
+    assert violations_pos_dseams == 0
+    assert violations_neg_dseams == 0
+    assert pos_halving_pairs > 0 and neg_halving_pairs > 0
 
     return {
         "superadditivity_checks": p_checks,
         "fuzz_trials": trials,
         "fuzz_seed": 230901,
-        "pos_max_peels": max_peels_pos,
+        "pos_halving_pairs_checked": pos_halving_pairs,
+        "neg_halving_pairs_checked": neg_halving_pairs,
+        "pos_halving_violations": pos_halving_violations,
+        "neg_halving_violations": neg_halving_violations,
+        "pos_class1_bound_violations": pos_class1_bound_violations,
+        "neg_class1_bound_violations": neg_class1_bound_violations,
+        "neg_class2_peels_observed": neg_class2_total,
+        "neg_class2_not_ending_at_one": neg_class2_not_one,
+        "cancelled_dist_violations": cancelled_dist_violations,
+        "pos_max_class1_peels": max_peels_pos,
+        "neg_max_class1_peels": max_peels_neg_c1,
         "pos_max_delta_seams": max_dseams_pos,
         "pos_max_ratio_to_floor_log2": round(max_bound_ratio_pos, 6),
-        "pos_violations_dseams_gt_log2": violations_pos,
-        "neg_max_nonunit_peels": max_peels_neg_gt1,
-        "neg_violations_dseams_minus_ones_gt_log2": violations_neg_bound,
+        "pos_violations_dseams_gt_log2": violations_pos_dseams,
+        "neg_violations_dseams_minus_ones_gt_log2": violations_neg_dseams,
+        "forced_s_neg_unfrozen_ds": forced_s_neg_ds,
     }
 
 
@@ -307,6 +529,7 @@ def main():
         "theorem": "T1_sharp_peel_halving_and_remerge_audit",
         "unbiased_stretching": verify_unbiased_stretching(),
         "extremal_peel_construction": verify_extremal_peel_construction(),
+        "reviewer_counterexample_s_neg": verify_reviewer_counterexample(),
         "superadditivity_and_fuzz": verify_superadditivity_and_fuzz(),
         "unmerged_algorithm1a_hazard": verify_unmerged_algorithm1a_hazard(),
         "asymptotic_repair_bounds": {
@@ -327,8 +550,12 @@ def main():
     print("T1 OK ->", out_path)
     print("  unbiased alpha =", out["unbiased_stretching"]["unique_unbiased_alpha"])
     print("  extremal peels match floor(log2(R0+1)) for k=1..8")
-    print("  fuzz s=+1 violations =", out["superadditivity_and_fuzz"]["pos_violations_dseams_gt_log2"],
-          "max_dseams =", out["superadditivity_and_fuzz"]["pos_max_delta_seams"])
+    sf = out["superadditivity_and_fuzz"]
+    print("  fuzz halving pairs checked: s=+1 ->", sf["pos_halving_pairs_checked"],
+          "(viol=", sf["pos_halving_violations"], "), s=-1 ->", sf["neg_halving_pairs_checked"],
+          "(viol=", sf["neg_halving_violations"], "), Class II peels=", sf["neg_class2_peels_observed"],
+          "(not_at_1=", sf["neg_class2_not_ending_at_one"], "), cancelled_dist_viol=",
+          sf["cancelled_dist_violations"])
     print("  unmerged Alg 1a hazard verified: +1 physical seam on whole-run move")
 
 

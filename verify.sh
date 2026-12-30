@@ -36,7 +36,7 @@ python3 -B scripts/prove_theorem_4.py
 echo "[5/7] Running dynamic primary-source audit..."
 python3 -B scripts/audit_literature.py
 
-echo "[6/7] Running 32-test adversarial tamper suite & hygiene check..."
+echo "[6/7] Running 34-test adversarial tamper suite & hygiene check..."
 python3 -B tests/tamper_suite.py
 python3 -B scripts/check_hygiene.py
 
